@@ -11,5 +11,6 @@ Each GitHub Actions workflow downloads an official FAA/NASA source, converts it 
 | `aero.yml` | `tools/aero_build.py`, `cifp_build.py` | FAA navaids, fixes, airspace, procedures, airways | `aero-latest` | daily; republishes on a new cycle |
 | `dof.yml` | `tools/dof_build.py` | FAA Digital Obstacle File | `dof-latest` | weekly; FAA publishes every 56 days |
 | `terrain.yml` | `tools/terrain_build.py` | NASA SRTM GL1 (Northeast US) | `terrain-ne` | manual / script change |
+| `apd.yml` | `tools/apd_georef.py` | FAA d-TPP airport diagram PDFs + NASR runway ends | `apd-geo` | daily; rebuilds every 28-day cycle |
 
 Changing a file layout here means the app's decoder must change too; keep them in step.
