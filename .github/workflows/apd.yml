@@ -1,0 +1,39 @@
+name: Georeference FAA airport diagrams
+on:
+  schedule:
+    - cron: "23 12 * * *"   # daily; rebuilds only when the d-TPP cycle pair changes (every 28 days)
+  push:
+    paths: [tools/apd_georef.py, tools/nasr_build.py, .github/workflows/apd.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip if this cycle pair is already published
+        id: check
+        run: |
+          WANT=$(python3 -c "import sys;sys.path.insert(0,'tools');import importlib.util as u;s=u.spec_from_file_location('c','tools/apd_georef.py');import re;src=open('tools/apd_georef.py').read();ns={};exec('import datetime\nANCHOR=datetime.date(2026,1,22)\n'+re.search(r'def cycles.*?return out\n',src,re.S).group(0),ns);print(','.join(ns['cycles']()))")
+          HAVE=$(gh release download apd-geo -p apd-geo-meta.json -O - 2>/dev/null | python3 -c "import json,sys;print(','.join(json.load(sys.stdin)['cycles']))" 2>/dev/null || true)
+          echo "want=$WANT have=$HAVE"
+          if [ "$WANT" = "$HAVE" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "skip=1" >> $GITHUB_OUTPUT; fi
+      - name: Build
+        if: steps.check.outputs.skip != '1'
+        run: |
+          pip install --quiet pymupdf numpy
+          python3 tools/apd_georef.py
+      - name: Publish to the apd-geo release
+        if: steps.check.outputs.skip != '1'
+        run: |
+          if ! gh release view apd-geo >/dev/null 2>&1; then
+            gh release create apd-geo --title "Airport diagram georeferencing" \
+              --notes "Control points that georeference FAA airport diagram PDFs, derived from public FAA runway data." --latest=false
+          fi
+          gh release upload apd-geo apd/apd-geo.zlib apd/apd-geo-meta.json --clobber
