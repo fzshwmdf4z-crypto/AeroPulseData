@@ -1,6 +1,6 @@
 # AeroPulseData
 
-Hosts the processed data files the AeroPulse iOS app downloads. Nothing here is app code (that lives in the METARs repo).
+Hosts the processed data files the AeroPulse iOS app downloads. This repo is data hosting only; it contains no app code.
 
 Each GitHub Actions workflow downloads an official FAA/NASA source, converts it with the script in `tools/`, and publishes the result as a release in **this** repo. The app fetches
 `https://github.com/fzshwmdf4z-crypto/AeroPulseData/releases/download/<tag>/<file>`.
