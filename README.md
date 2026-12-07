@@ -1,0 +1,15 @@
+# AeroPulseData
+
+Hosts the processed data files the AeroPulse iOS app downloads. Nothing here is app code (that lives in the METARs repo).
+
+Each GitHub Actions workflow downloads an official FAA/NASA source, converts it with the script in `tools/`, and publishes the result as a release in **this** repo. The app fetches
+`https://github.com/fzshwmdf4z-crypto/AeroPulseData/releases/download/<tag>/<file>`.
+
+| Workflow | Script | Source | Release tag | Schedule |
+|---|---|---|---|---|
+| `nasr.yml` | `tools/nasr_build.py` | FAA NASR 28-day subscription (airports, frequencies) | `nasr-latest` | daily; rebuilds on a new cycle |
+| `aero.yml` | `tools/aero_build.py`, `cifp_build.py` | FAA navaids, fixes, airspace, procedures, airways | `aero-latest` | daily; republishes on a new cycle |
+| `dof.yml` | `tools/dof_build.py` | FAA Digital Obstacle File | `dof-latest` | weekly; FAA publishes every 56 days |
+| `terrain.yml` | `tools/terrain_build.py` | NASA SRTM GL1 (Northeast US) | `terrain-ne` | manual / script change |
+
+Changing a file layout here means the app's decoder must change too; keep them in step.
