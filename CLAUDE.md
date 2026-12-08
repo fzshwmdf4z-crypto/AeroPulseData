@@ -17,5 +17,5 @@
 
 ## Layout
 - `tools/*_build.py` — one script per data set (download official source → compact files).
-- `.github/workflows/*.yml` — one workflow per data set, publishing to a release tag (`nasr-latest`, `aero-latest`, `dof-latest`, `terrain-ne`, `apd-geo`).
+- `.github/workflows/*.yml` — one workflow per data set, publishing to a release tag (`nasr-latest`, `aero-latest`, `dof-latest`, `terrain-ne`, `apd-geo`, `iap-mins`).
 - Changing an output file format is a breaking change for the consumers of these files; do it deliberately.
