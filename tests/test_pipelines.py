@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Tests for the pure parts of the data pipelines: AIRAC cycle dates, CIFP coordinate / altitude / approach-name decoding,
+airspace ring simplification, and the airport-diagram georeferencing fit (on a synthetic diagram).
+
+Run: pip install pymupdf numpy && python3 tests/test_pipelines.py
+"""
+import os, sys, math, datetime, unittest, warnings
+warnings.filterwarnings("ignore")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import nasr_build, cifp_build, aero_build, apd_georef
+import pymupdf
+
+
+class Cycles(unittest.TestCase):
+    def test_nasr_effective_date_steps_every_28_days(self):
+        d = datetime.date
+        self.assertEqual(nasr_build.effective(d(2026, 1, 22)), d(2026, 1, 22))
+        self.assertEqual(nasr_build.effective(d(2026, 2, 18)), d(2026, 1, 22))
+        self.assertEqual(nasr_build.effective(d(2026, 2, 19)), d(2026, 2, 19))
+        self.assertEqual(nasr_build.effective(d(2026, 12, 7)), d(2026, 11, 26))
+        self.assertEqual((nasr_build.effective(d(2027, 6, 1)) - d(2026, 1, 22)).days % 28, 0)
+
+    def test_dtpp_cycle_codes(self):
+        d = datetime.date
+        self.assertEqual(apd_georef.cycles(d(2026, 12, 7)), ["2612", "2613"])
+        self.assertEqual(apd_georef.cycles(d(2026, 1, 22))[0], "2601")
+        self.assertEqual(apd_georef.cycles(d(2026, 12, 24))[0], "2613")
+        self.assertEqual(apd_georef.cycles(d(2026, 12, 24))[1], "2701")
+
+
+class Numbers(unittest.TestCase):
+    def test_num(self):
+        self.assertEqual(nasr_build.num("5"), 5); self.assertEqual(nasr_build.num("5.0"), 5)
+        self.assertEqual(nasr_build.num("5.25"), 5.25); self.assertIsNone(nasr_build.num("")); self.assertIsNone(nasr_build.num("x"))
+        self.assertIsNone(nasr_build.num(None))
+
+    def test_clean_drops_empties(self):
+        self.assertEqual(nasr_build.clean({"a": 1, "b": "", "c": None, "d": [], "e": 0}), {"a": 1, "e": 0})
+
+
+class Cifp(unittest.TestCase):
+    def test_coordinates(self):
+        self.assertEqual(cifp_build.coord("N42283012", "W071172850"), (42.47503, -71.29125))
+        self.assertEqual(cifp_build.coord("S33510000", "E151120000"), (-33.85, 151.2))
+        self.assertIsNone(cifp_build.coord("garbage!!", "W07117285"))
+
+    def test_altitudes(self):
+        self.assertEqual(cifp_build.alt("02500"), 2500); self.assertEqual(cifp_build.alt("FL180"), 18000)
+        self.assertIsNone(cifp_build.alt("")); self.assertIsNone(cifp_build.alt("ABC"))
+
+    def test_approach_names_match_what_the_app_matches_against(self):
+        n = cifp_build.approach_name
+        self.assertEqual(n("I11"), "ILS RWY 11"); self.assertEqual(n("I28L"), "ILS RWY 28L")
+        self.assertEqual(n("R15"), "RNAV (GPS) RWY 15"); self.assertEqual(n("R10Y"), "RNAV (GPS) Y RWY 10")
+        self.assertEqual(n("L19"), "LOC RWY 19"); self.assertEqual(n("B19"), "LOC BC RWY 19")
+        self.assertEqual(n("V15"), "VOR RWY 15"); self.assertEqual(n("D33"), "VOR/DME RWY 33")
+        self.assertEqual(n("V-A"), "VOR-A")
+
+
+class Airspace(unittest.TestCase):
+    def test_simplify_keeps_corners_and_closed_ring(self):
+        ring = [(0, 0)] + [(i / 100, 0) for i in range(1, 100)] + [(1, 0)] + [(1, i / 100) for i in range(1, 100)] + [(1, 1), (0, 1), (0, 0)]
+        s = aero_build.simplify(ring, 0.001)
+        self.assertEqual(s[0], s[-1]); self.assertLess(len(s), 12)
+        for corner in [(1, 0), (1, 1), (0, 1)]:
+            self.assertIn(corner, s)
+
+    def test_small_rings_untouched(self):
+        sq = [(0, 0), (1, 0), (1, 1), (0, 0)]
+        self.assertEqual(aero_build.simplify(sq, 0.5), sq)
+
+
+def diagram(ends_by_runway, rot_deg=0.0, scale=0.03, size=(612, 792)):
+    """A synthetic airport diagram: each runway a long thin filled black bar, drawn north-up (or rotated)."""
+    lat0 = sum(e[1] for r in ends_by_runway for e in r) / sum(len(r) for r in ends_by_runway)
+    lon0 = sum(e[2] for r in ends_by_runway for e in r) / sum(len(r) for r in ends_by_runway)
+    to_xy, _ = apd_georef.local(lat0, lon0)
+    doc = pymupdf.open(); page = doc.new_page(width=size[0], height=size[1])
+    cx, cy = size[0] / 2, size[1] / 2
+    c, s = math.cos(math.radians(rot_deg)), math.sin(math.radians(rot_deg))
+
+    def pt(e):
+        x, y = to_xy(e[1], e[2])
+        x, y = x * scale, y * scale
+        return pymupdf.Point(cx + x * c - y * s, cy - (x * s + y * c))
+    for r in ends_by_runway:
+        a, b = pt(r[0]), pt(r[1])
+        d = b - a; L = math.hypot(d.x, d.y)
+        nx, ny = -d.y / L * 1.6, d.x / L * 1.6
+        shape = page.new_shape()
+        shape.draw_polyline([pymupdf.Point(a.x + nx, a.y + ny), pymupdf.Point(b.x + nx, b.y + ny),
+                             pymupdf.Point(b.x - nx, b.y - ny), pymupdf.Point(a.x - nx, a.y - ny)])
+        shape.finish(fill=(0, 0, 0), color=None, closePath=True)
+        shape.commit()
+    return doc.tobytes(), pt
+
+
+class Georeference(unittest.TestCase):
+    # Two crossing runways near Albany-ish, ends (id, lat, lon, heading).
+    RW = {"1/19": {"ends": [["1", 42.7380, -73.8100, 10], ["19", 42.7600, -73.7960, 190]]},
+          "10/28": {"ends": [["10", 42.7520, -73.8250, 100], ["28", 42.7470, -73.7900, 280]]}}
+
+    def check(self, rec, rw):
+        pts = rec["p"]
+        # Recover lat/lon of the two page corners from the control points and verify the runway ends fall where the bars were drawn.
+        x = [p[0] for p in pts]; y = [p[1] for p in pts]
+        self.assertEqual(len(pts), 4)
+        self.assertEqual(len({(p[2], p[3]) for p in pts}), 4)
+        # opposite corners are on opposite sides of the airport
+        lats = [p[2] for p in pts]
+        self.assertLess(min(lats), 42.74); self.assertGreater(max(lats), 42.76)
+
+    def test_two_runways_register(self):
+        data, pt = diagram([r["ends"] for r in self.RW.values()])
+        rec = apd_georef.register(data, self.RW)
+        self.assertIsNotNone(rec)
+        self.check(rec, self.RW)
+        # Georeference quality: control points are (pageX, pageY[y up], lat, lon). Fit page -> geo, then every runway end
+        # must project onto the exact spot where its bar end was drawn (within 3 points = ~90 m at this scale).
+        import numpy as np
+        P = np.array([[p[0], p[1]] for p in rec["p"]]); G = np.array([[p[3], p[2]] for p in rec["p"]])   # (x,y) -> (lon,lat)
+        A = np.c_[P, np.ones(4)]
+        coef, *_ = np.linalg.lstsq(A, G, rcond=None)
+        M, off = coef[:2].T, coef[2]
+        for r in self.RW.values():
+            for e in r["ends"]:
+                xy = np.linalg.solve(M, np.array([e[2], e[1]]) - off)         # page point (y up) for this lat/lon
+                drawn = pt(e)                                                   # where the bar end was drawn (y down)
+                self.assertAlmostEqual(xy[0], drawn.x, delta=3)
+                self.assertAlmostEqual(792 - xy[1], drawn.y, delta=3)
+
+    def test_no_runways_or_empty_page_gives_nothing(self):
+        doc = pymupdf.open(); doc.new_page()
+        self.assertIsNone(apd_georef.register(doc.tobytes(), self.RW))
+        self.assertIsNone(apd_georef.register(doc.tobytes(), {}))
+
+    def test_rotated_page_is_refused(self):
+        doc = pymupdf.open(); p = doc.new_page(); p.set_rotation(90)
+        self.assertIsNone(apd_georef.register(doc.tobytes(), self.RW))
+
+    def test_similarity_recovers_scale_and_rotation(self):
+        import numpy as np
+        Z = [0j, 100 + 0j, 100 + 50j]
+        a0, b0 = 0.02 * complex(math.cos(0.3), math.sin(0.3)), 5 + 7j
+        W = [a0 * z + b0 for z in Z]
+        a, b = apd_georef.similarity(Z, W)
+        self.assertAlmostEqual(abs(a), 0.02, places=9); self.assertAlmostEqual(abs(b - b0), 0, places=6)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
