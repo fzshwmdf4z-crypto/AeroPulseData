@@ -1,0 +1,30 @@
+name: Approach minimums
+on:
+  schedule:
+    - cron: "41 11 * * *"   # daily; only plates whose PDF changed are downloaded and parsed again
+  push:
+    paths: [tools/iap_mins.py, .github/workflows/iap.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  iap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          pip install --quiet pymupdf
+          python3 tools/iap_mins.py
+      - name: Publish to the iap-mins release
+        run: |
+          if ! gh release view iap-mins >/dev/null 2>&1; then
+            gh release create iap-mins --title "Approach minimums" \
+              --notes "Straight-in DA/MDA of FAA instrument approach plates, read from the public d-TPP PDFs." --latest=false
+          fi
+          gh release upload iap-mins iap/iap-mins.zlib iap/iap-mins-state.zlib iap/iap-mins-meta.json --clobber
