@@ -81,6 +81,8 @@ def main():
             ends[e.get("RWY_ID")].append(clean({
                 "id": e.get("RWY_END_ID"), "trueHdg": num(e.get("TRUE_ALIGNMENT")),
                 "elev": num(e.get("RWY_END_ELEV")), "tdze": num(e.get("TDZ_ELEV")),
+                # surveyed physical runway-end position (lets the app draw the runway exactly)
+                "lat": num(e.get("LAT_DECIMAL")), "lon": num(e.get("LONG_DECIMAL")),
                 "ils": e.get("ILS_TYPE"), "rightTraffic": e.get("RIGHT_HAND_TRAFFIC_PAT_FLAG") == "Y",
                 "marking": " ".join(filter(None, [e.get("RWY_MARKING_TYPE_CODE"), e.get("RWY_MARKING_COND")])),
                 "vgsi": e.get("VGSI_CODE"), "gpa": num(e.get("VISUAL_GLIDE_PATH_ANGLE")),
@@ -207,7 +209,7 @@ def main():
     print("D-ATIS airports:", len(datis))
     for st, d in states.items():
         sizes[st] = write(f"out/state-{st}.zlib", d)
-    json.dump({"effective": eff.isoformat(), "count": len(index), "states": sorted(states), "indexVersion": 4},
+    json.dump({"effective": eff.isoformat(), "count": len(index), "states": sorted(states), "indexVersion": 5},
               open("out/meta.json", "w"))
     biggest = sorted(sizes.items(), key=lambda kv: -kv[1][0])[:5]
     print("airports:", len(index), "biggest (raw, deflated):", biggest)
