@@ -7,6 +7,7 @@ Sources, both about 30 m (1 arc-second), elevations in metres:
                  https://opentopography.s3.sdsc.edu/raster/SRTM_GL1/SRTM_GL1_srtm/N42W074.tif   (named by the south-west corner)
   N60 and north  USGS 3D Elevation Program (SRTM has no data there: northern Alaska)
                  https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/n62w150/USGS_1_n62w150.tif   (north-west corner)
+                 also used for land south of N60 that SRTM lacks (Nunivak Island, N59)
 Each 1x1 degree tile is reduced to 1200x1200 cells of 3 arc-seconds (~90 m), taking the MAXIMUM of each
 3x3 block so peaks are never under-reported. Elevations are metres (int16), row 0 = north edge.
 Output (./out): <name>.ter (raw DEFLATE of row-delta int16 LE), terrain-index.json
@@ -100,8 +101,8 @@ def wanted(area="us"):
     return [(lat, lon) for lat, runs in ROWS.items() for a, b in runs for lon in range(a, b + 1)]
 
 
-def url(lat, lon):
-    if lat < 60:
+def url(lat, lon, usgs=False):
+    if lat < 60 and not usgs:
         return SRTM + name(lat, lon) + ".tif"
     n = f"n{lat + 1:02d}{'w' if lon < 0 else 'e'}{abs(lon):03d}"
     return f"{USGS}{n}/USGS_1_{n}.tif"
@@ -144,7 +145,7 @@ def encode(g):
 
 def one(tile):
     lat, lon = tile
-    data = fetch(url(lat, lon))
+    data = fetch(url(lat, lon)) or (fetch(url(lat, lon, usgs=True)) if lat < 60 else None)
     if data is None:
         return None
     g = reduce(tifffile.imread(io.BytesIO(data)))
@@ -169,7 +170,7 @@ def main(area=None):
     if area == "us" and len(tiles) < 1200:
         sys.exit(f"only {len(tiles)} tiles: a source has moved or lost data")
     json.dump({"region": "Whole US" if area == "us" else "Northeast US (N40–N47, W080–W067)",
-               "source": "NASA SRTM GL1 v003 1 arc-second, void-filled (OpenTopography mirror)" + ("; USGS 3DEP north of 60°N" if area == "us" else ""),
+               "source": "NASA SRTM GL1 v003 1 arc-second, void-filled (OpenTopography mirror)" + ("; USGS 3DEP north of 60°N and where SRTM has no data" if area == "us" else ""),
                "resolution": "3 arc-seconds (~90 m), max of 3x3 1-arc-second samples",
                "built": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                "tiles": tiles}, open("out/terrain-index.json", "w"))

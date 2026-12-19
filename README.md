@@ -14,4 +14,6 @@ Each GitHub Actions workflow downloads an official FAA/NASA source, converts it 
 | `apd.yml` | `tools/apd_georef.py` | FAA d-TPP airport diagram PDFs + NASR runway ends | `apd-geo` | daily; rebuilds every 28-day cycle |
 | `iap.yml` | `tools/iap_mins.py` | FAA d-TPP approach plate PDFs (minimums table) | `iap-mins` | daily; only changed plates are re-read |
 
+Two more scripts have no workflow: `tools/taxi_build.py` (FAA Airport Mapping: runways, taxiways, aprons and more of about 230 airports) and `tools/tpp_index.py` (which d-TPP charts every airport has).
+
 Changing a file layout here means the app's decoder must change too; keep them in step.

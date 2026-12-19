@@ -7,7 +7,7 @@ Run: pip install pymupdf numpy && python3 tests/test_pipelines.py
 import os, sys, math, datetime, unittest, warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-import nasr_build, cifp_build, aero_build, apd_georef, dof_build, terrain_build
+import nasr_build, cifp_build, aero_build, apd_georef, dof_build, taxi_build, terrain_build, tpp_index
 import numpy as np
 import pymupdf
 
@@ -37,6 +37,16 @@ class Terrain(unittest.TestCase):
         self.assertTrue(terrain_build.url(61, -150).endswith("n62w150/USGS_1_n62w150.tif"))
         self.assertEqual(terrain_build.name(-15, -171), "S15W171")
 
+    def test_land_that_srtm_lacks_comes_from_the_usgs(self):
+        asked, keep = [], terrain_build.fetch
+        terrain_build.fetch = lambda u: asked.append(u)                  # nothing anywhere: sea
+        try:
+            self.assertIsNone(terrain_build.one((59, -167)))
+            self.assertIsNone(terrain_build.one((61, -150)))
+        finally:
+            terrain_build.fetch = keep
+        self.assertEqual([u.rsplit("/", 1)[1] for u in asked], ["N59W167.tif", "USGS_1_n60w167.tif", "USGS_1_n62w150.tif"])
+
     def test_the_highest_sample_survives_and_the_usgs_margin_is_cut(self):
         s = np.zeros((3601, 3601), np.int16); s[4, 7] = 500; s[10, 10] = -32768
         self.assertEqual(terrain_build.reduce(s)[1, 2], 500)
@@ -60,6 +70,44 @@ class Cycles(unittest.TestCase):
         self.assertEqual(apd_georef.cycles(d(2026, 1, 22))[0], "2601")
         self.assertEqual(apd_georef.cycles(d(2026, 12, 24))[0], "2613")
         self.assertEqual(apd_georef.cycles(d(2026, 12, 24))[1], "2701")
+
+
+class PlateIndex(unittest.TestCase):
+    def test_cycle_changes_at_0901z(self):
+        t = lambda *a: datetime.datetime(*a, tzinfo=datetime.timezone.utc)
+        self.assertEqual([tpp_index.cycle(t(*a)) for a in ((2026, 12, 24, 9, 0), (2026, 12, 24, 9, 1), (2027, 1, 21, 9, 1), (2026, 1, 22, 9, 1), (2026, 1, 22, 9, 0))],
+                         ["2612", "2613", "2701", "2601", "2513"])
+
+    def test_charts_of_each_airport(self):
+        rec = "<record><chart_code>%s</chart_code><chart_name>%s</chart_name><useraction>%s</useraction><pdf_name>%s</pdf_name></record>"
+        x = ('\ufeff<?xml version="1.0" encoding="utf-8"?><digital_tpp cycle="2612" from_edate="a" to_edate="b"><state_code ID="AK"><city_name ID="ADAK ISLAND">'
+             '<airport_name ID="ADAK" military="N" apt_ident="ADK" icao_ident="PADK">' + rec % ("IAP", " RNAV (GPS) RWY 23 &amp; 5", "", "1.PDF") + rec % ("IAP", "OLD", "D", "2.PDF")
+             + rec % ("DP", "NO FILE", "C", "") + '</airport_name><airport_name ID="NONE" military="Y" apt_ident="X" icao_ident=""/></city_name></state_code></digital_tpp>')
+        i = tpp_index.parse(x.encode())
+        self.assertEqual((i["cycle"], i["from"], i["to"]), ("2612", "a", "b"))
+        self.assertEqual(i["airports"][0], {"ident": "ADK", "icao": "PADK", "name": "ADAK", "city": "ADAK ISLAND", "state": "AK", "military": False,
+                                            "charts": [{"code": "IAP", "name": "RNAV (GPS) RWY 23 & 5", "pdf": "1.PDF"}]})
+        self.assertEqual((i["airports"][1]["military"], i["airports"][1]["charts"]), (True, []))
+
+
+class AirportMaps(unittest.TestCase):
+    def test_features_become_airports(self):
+        ring = [[-74.0, 40.0], [-74.0, 40.0000014], [-73.9, 40.1], [-74.0, 40.0]]
+        poly = {"type": "Polygon", "coordinates": [ring]}
+        f = lambda p, g=poly: {"properties": {"FAA_ID": "JFK", "ICAO_ID": None, **p}, "geometry": g}
+        empty = {n: (1, {}, []) for n in [*taxi_build.SURFACES, *taxi_build.POINTS]}
+        out = taxi_build.convert({**empty,
+            "AM_Runway": (1, {"SURFACE": {"1": "Concrete"}, "RWY_OPER": {"O": "Open"}}, [f({"RWY_ID": " 04L/22R ", "SURFACE": 1, "RWY_OPER": "O", "ICAO_ID": "KJFK"}), f({"FAA_ID": None}), f({}, None)]),
+            "AM_Hotspot": (1, {}, [f({"HOT_ID": "HS1", "CS_TEXT": "Hold short"}, {"type": "MultiPolygon", "coordinates": [[ring], [ring]]}), f({"FAA_ID": "XXX", "HOT_ID": "HS9"})]),
+            "AM_Stopway": (1, {"STP_TYPE": {"2": "Blast pad"}}, [f({"STP_TYPE": 2, "RWY_END": "04L"})]),
+            "AM_Wind_Indicator": (1, {}, [f({"WIND_TYPE": None, "LIGHTING": "Yes"}, {"type": "Point", "coordinates": [-75, 41]})])})
+        self.assertEqual(list(out), ["JFK"])                                            # XXX has no runway or taxiway
+        a, flat = out["JFK"], [40.0, -74.0, 40.000001, -74.0, 40.1, -73.9, 40.0, -74.0]
+        self.assertEqual((a["icao"], a["bbox"]), ("KJFK", [40.0, -75, 41, -73.9]))
+        self.assertEqual(a["rwy"], [{"d": "04L/22R", "o": "Open", "s": "Concrete", "p": [flat]}])
+        self.assertEqual(a["hot"], [{"d": "HS1", "o": "", "t": "Hold short", "p": [flat, flat]}])
+        self.assertEqual(a["stp"], [{"d": "Blast pad", "o": "", "t": "04L", "p": [flat]}])
+        self.assertEqual(a["pts"], [{"k": "wnd", "d": "Wind indicator (lit)", "la": 41, "lo": -75}])
 
 
 class Numbers(unittest.TestCase):
