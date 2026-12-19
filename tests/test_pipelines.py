@@ -7,8 +7,42 @@ Run: pip install pymupdf numpy && python3 tests/test_pipelines.py
 import os, sys, math, datetime, unittest, warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-import nasr_build, cifp_build, aero_build, apd_georef
+import nasr_build, cifp_build, aero_build, apd_georef, dof_build, terrain_build
+import numpy as np
 import pymupdf
+
+
+class Obstacles(unittest.TestCase):
+    US = "06-327052 U US CA EL CENTRO        32 49 19.30N 115 35 44.35W TOWER              1 00041 -0008 U 4 D U 2026AWP10614OE C 2026224 "
+    PR = "PR-000002 O PR    ARECIBO          18 28 45.00N 066 41 15.00W TOWER              1 00225 00258 R 4 D M                C 1990267 "
+
+    def test_territories_and_heights_below_sea_level_are_read(self):
+        a, b = dof_build.LINE.match(self.US), dof_build.LINE.match(self.PR)
+        self.assertEqual((a.group(14).strip(), int(a.group(16)), int(a.group(17))), ("TOWER", 41, -8))
+        self.assertEqual((b.group(1), b.group(6), b.group(10), int(b.group(16)), int(b.group(17)), b.group(18)), ("PR-000002", "18", "066", 225, 258, "R"))
+
+
+class Terrain(unittest.TestCase):
+    def test_every_part_of_the_us_is_covered_once(self):
+        t = terrain_build.wanted()
+        self.assertEqual(len(t), len(set(t)))
+        for place, lat, lon in [("Key West", 24, -82), ("Seattle", 47, -123), ("Boston", 42, -72), ("Denver", 39, -105), ("Utqiagvik", 71, -157), ("Attu", 52, 173),
+                                ("Adak", 51, -177), ("Honolulu", 21, -158), ("San Juan", 18, -67), ("St Croix", 17, -65), ("Guam", 13, 144), ("Saipan", 15, 145),
+                                ("Pago Pago", -15, -171)]:
+            self.assertIn((lat, lon), t, place)
+        self.assertEqual(len(terrain_build.wanted("northeast")), 112)
+
+    def test_names_and_sources(self):
+        self.assertTrue(terrain_build.url(59, -152).endswith("SRTM_GL1_srtm/N59W152.tif"))
+        self.assertTrue(terrain_build.url(61, -150).endswith("n62w150/USGS_1_n62w150.tif"))
+        self.assertEqual(terrain_build.name(-15, -171), "S15W171")
+
+    def test_the_highest_sample_survives_and_the_usgs_margin_is_cut(self):
+        s = np.zeros((3601, 3601), np.int16); s[4, 7] = 500; s[10, 10] = -32768
+        self.assertEqual(terrain_build.reduce(s)[1, 2], 500)
+        u = np.zeros((3612, 3612), np.float32); u[6, 6] = 99.6; u[0, 0] = 5000; u[20, 20] = -999999
+        g = terrain_build.reduce(u)
+        self.assertEqual((g[0, 0], g.max(), g.min()), (100, 100, 0))
 
 
 class Cycles(unittest.TestCase):

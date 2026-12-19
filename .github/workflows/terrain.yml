@@ -1,7 +1,5 @@
 name: Build terrain tiles (SRTM)
 on:
-  push:
-    paths: [tools/terrain_build.py, .github/workflows/terrain.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,6 +9,7 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
+      TERRAIN_AREA: northeast        # this release stays the small area
     steps:
       - uses: actions/checkout@v4
       - run: pip install numpy tifffile imagecodecs
