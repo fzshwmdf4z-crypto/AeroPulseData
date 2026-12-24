@@ -1,4 +1,4 @@
-# AeroPulseData — public repository (data hosting only)
+# VektorDeckData — public repository (data hosting only)
 
 **This repository is PUBLIC.** Anyone on the internet can read everything in it, including its full history.
 

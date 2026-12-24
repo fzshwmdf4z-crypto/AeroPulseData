@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Approaches, airways (with MEAs) and OROCA grid from the FAA CIFP (ARINC 424 v18), plus FAA
-preferred routes, for the AeroPulse app.
+preferred routes, for the VektorDeck app.
 
 Sources (official FAA):
   CIFP          https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_<YYMMDD>.zip   (28-day cycle)
@@ -15,7 +15,7 @@ Outputs (./aero), raw-DEFLATE JSON:
 """
 import io, json, os, re, sys, zipfile, zlib, datetime, urllib.request, collections, math, csv
 
-UA = {"User-Agent": "AeroPulse-iOS-data/1.0"}
+UA = {"User-Agent": "VektorDeck-iOS-data/1.0"}
 
 def get(url, timeout=600):
     print("GET", url, flush=True)

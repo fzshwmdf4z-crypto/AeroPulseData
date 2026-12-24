@@ -112,7 +112,7 @@ def fetch(u, tries=5):
     """The file, or None when the source has no such tile. Any other failure is an error: a tile must never go missing unnoticed."""
     for k in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "AeroPulseData-terrain/2.0"}), timeout=120) as r:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "VektorDeckData-terrain/2.0"}), timeout=120) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404:

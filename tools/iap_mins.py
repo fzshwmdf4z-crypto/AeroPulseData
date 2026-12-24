@@ -18,9 +18,9 @@ warnings.filterwarnings("ignore")
 import pymupdf
 
 OUT = "iap"
-UA = {"User-Agent": "AeroPulseData-iap/1.0"}
+UA = {"User-Agent": "VektorDeckData-iap/1.0"}
 ANCHOR = datetime.date(2026, 1, 22)   # an AIRAC effective date (cycle 2601)
-REPO = "https://github.com/fzshwmdf4z-crypto/AeroPulseData/releases/download/iap-mins/"
+REPO = "https://github.com/fzshwmdf4z-crypto/VektorDeckData/releases/download/iap-mins/"
 
 
 def current_cycle(today=None):

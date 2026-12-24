@@ -1,9 +1,9 @@
-# AeroPulseData
+# VektorDeckData
 
-Hosts the processed data files the AeroPulse iOS app downloads. This repo is data hosting only; it contains no app code.
+Hosts the processed data files the VektorDeck iOS app downloads. This repo is data hosting only; it contains no app code.
 
 Each GitHub Actions workflow downloads an official FAA/NASA source, converts it with the script in `tools/`, and publishes the result as a release in **this** repo. The app fetches
-`https://github.com/fzshwmdf4z-crypto/AeroPulseData/releases/download/<tag>/<file>`.
+`https://github.com/fzshwmdf4z-crypto/VektorDeckData/releases/download/<tag>/<file>`.
 
 | Workflow | Script | Source | Release tag | Schedule |
 |---|---|---|---|---|

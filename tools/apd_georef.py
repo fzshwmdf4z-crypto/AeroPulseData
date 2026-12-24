@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nasr_build
 
 OUT = "apd"
-UA = {"User-Agent": "AeroPulseData-apd/1.0"}
+UA = {"User-Agent": "VektorDeckData-apd/1.0"}
 ANCHOR = datetime.date(2026, 1, 22)   # an AIRAC effective date (cycle 2601)
 
 

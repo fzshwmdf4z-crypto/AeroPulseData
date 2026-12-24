@@ -12,7 +12,7 @@ import datetime, json, os, sys, time, urllib.request, zlib
 import xml.etree.ElementTree as ET
 
 OUT = "tpp"
-UA = {"User-Agent": "AeroPulseData-tpp/1.0"}
+UA = {"User-Agent": "VektorDeckData-tpp/1.0"}
 ANCHOR = datetime.datetime(2026, 1, 22, 9, 1, tzinfo=datetime.timezone.utc)      # cycle 2601 takes effect
 
 

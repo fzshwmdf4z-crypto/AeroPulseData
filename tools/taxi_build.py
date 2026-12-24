@@ -14,7 +14,7 @@ import concurrent.futures as cf, datetime, json, os, sys, time, urllib.parse, ur
 
 BASE = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services"
 OUT, PAGE, FORMAT = "taxi", 2000, 3
-UA = {"User-Agent": "AeroPulseData-taxi/1.0"}
+UA = {"User-Agent": "VektorDeckData-taxi/1.0"}
 ANCHOR = datetime.datetime(2026, 1, 22, 9, 1, tzinfo=datetime.timezone.utc)      # start of an FAA 28-day cycle
 
 # service: (key, name field, operating-status field, surface field, text field, fields whose codes are written out)
